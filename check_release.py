@@ -10,11 +10,24 @@ ROOT = Path(__file__).resolve().parent
 TAG = "population-totals-v1"
 DATASET = "demographics.estimates.total"
 VERSION = "1"
-CORE = "0c262ed4e691e095af5a0df839f5cdf8b1d93c92"
+CORE = "11f747b4ab8013830a67536be84b841ae2150b25"
 BASE = "https://github.com/nihonmetrics/demographics/releases/download/" + TAG + "/"
 REGISTRY_SHA = "4c49c8855c4f35fdde122e7fdcc76360a5e5362d9aa47e0ba7a40881dba2ed3f"
 MANIFEST_SHA = "89a4ba80bd3db5cbb3780109971a1a16b2de1e7f3fcd5317390d5b62b79646a4"
 ASSETS = ("manifest.json", "facts.json", "facts.csv.gz", "facts.parquet")
+HISTORY_TAG = "population-history-ja-corrected-v1"
+HISTORY_RECORD = dict(
+    contract="public-historical-aggregate-1.0.0",
+    dataset_id="demographics.estimates.historical.jacorrected", version="1",
+    base_uri="https://github.com/nihonmetrics/demographics/releases/download/"+HISTORY_TAG+"/",
+    manifest_sha256="e4574a805903e5a25989a135787528cf68d3a0c5abd1b3ff7cf246cd02d888fc",
+)
+
+
+def expected_index():
+    return dict(contract="domain-publication-1.0.0", domain="demographics", releases=[
+        dict(contract="public-aggregate-1.0.0",dataset_id=DATASET,version=VERSION,
+             base_uri=BASE,manifest_sha256=MANIFEST_SHA), HISTORY_RECORD])
 
 
 def digest(blob):
@@ -39,8 +52,7 @@ def verify(root=ROOT, bundle=None):
     expected = dict(contract=p.CONTRACT, dataset_id=DATASET, version=VERSION,
                     base_uri=BASE, manifest_sha256=MANIFEST_SHA)
     index = p.canonical((root/"release-index.json").read_bytes())
-    if record != expected or index != dict(contract="domain-publication-1.0.0",
-                                           domain="demographics",releases=[record]):
+    if record != expected or index != expected_index():
         raise ValueError("Changed release index, version or destination")
     validated = p.validate_local(bundle, DATASET, VERSION)
     if (not validated.publication or len(validated.facts) != 4 or len(validated.display) != 12
