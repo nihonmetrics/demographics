@@ -1,0 +1,157 @@
+"""Create only the exact historical version, draft verify, publish and read back.
+
+Native release immutability must already be enabled and checked. No existing
+draft auto-recovery, no replacement or deletion, no tag/branch mutation.
+"""
+import json
+import os
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+
+from check_release import ROOT, CORE, ASSETS, HISTORY_TAG as TAG, HISTORY_RECORD, check_core, read_pin, digest
+from check_historical_release import verify
+from publish_release import REPO, run, api_list
+
+BASE=HISTORY_RECORD["base_uri"]
+RELEASE_WEB=f"https://github.com/{REPO}/releases/"
+PREVIOUS_MAIN="f8e578357baf2ecc77389c3f3a326afb8561f325"
+TITLE="Historical population totals — 2000–2024 (corrected JA v1)"
+NOTES=(
+    "Statistics Bureau of Japan, Population Estimates as of October 1, 2024, Summary, "
+    "Table 2, printed p.2, April 14, 2025 edition: "
+    "https://www.stat.go.jp/data/jinsui/2024np/pdf/2024gaiyou.pdf#page=2. "
+    "Source terms: https://www.stat.go.jp/info/riyou.html. "
+    "National all-age both-sex October 1 totals, 2000–2024 only, including five "
+    "explicit census benchmarks and ten methodology boundaries. Processed by NihonMetrics: "
+    "selected factual population cells converted from integer thousand persons to persons; "
+    "precision 1,000 persons retained. No added precision, imputation, interpolation, "
+    "automatic comparisons, joins, extra years or series. Distinct selected historical "
+    "vintage, not a splice of the original annual editions. Exact source, provenance, "
+    "terms, transformations and artifact checksums in manifest.json. No raw PDF or terms "
+    "snapshots. Original software Apache-2.0 only; separate source-specific data rights. "
+    "Independent, not a government service or endorsement. EN/JA display targets reviewed; "
+    "ZH/KO remain draft. Owner attestation: "
+    "https://github.com/nihonmetrics/nihonmetrics/issues/16#issuecomment-8275856089"
+)
+
+
+def get_release():
+    matches=[x for x in api_list(f"repos/{REPO}/releases?per_page=100") if x["tag_name"]==TAG]
+    if len(matches)>1:
+        raise ValueError("Conflicting historical releases")
+    return matches[0] if matches else None
+
+
+def tag_absent():
+    refs=api_list(f"repos/{REPO}/git/matching-refs/tags/{TAG}")
+    if any(x["ref"]=="refs/tags/"+TAG for x in refs):
+        raise ValueError("Historical tag already exists before publication")
+
+
+def draft_identity(release):
+    # GitHub draft asset URLs use a temporary untagged slug, not the final tag.
+    prefix=RELEASE_WEB+"tag/"
+    url=release.get("html_url","")
+    if not url.startswith(prefix) or not re.fullmatch(r"untagged-[0-9a-f]+",url[len(prefix):]):
+        raise ValueError("Unexpected draft URL")
+    slug=url[len(prefix):]
+    return (release["id"],release["target_commitish"],slug,
+            tuple(sorted((a["name"],a["id"]) for a in release["assets"])))
+
+
+def verify_hosted(release,bundle,*,draft,target):
+    if (release.get("tag_name")!=TAG or release.get("draft") is not draft
+            or release.get("prerelease") is not False or release.get("target_commitish")!=target
+            or release.get("name")!=TITLE or release.get("body")!=NOTES
+            or release.get("immutable") is not (not draft)
+            or (release.get("published_at") is None)!=draft):
+        raise ValueError("Unexpected historical release identity, attribution or immutability")
+    if draft:
+        _,_,slug,_=draft_identity(release)
+        base=RELEASE_WEB+"download/"+slug+"/"
+    else:
+        if release.get("html_url")!=RELEASE_WEB+"tag/"+TAG:
+            raise ValueError("Unexpected published URL")
+        base=BASE
+    items=release["assets"]
+    if len(items)!=len(ASSETS) or {a["name"] for a in items}!=set(ASSETS):
+        raise ValueError("Unexpected, missing or duplicate historical artifacts")
+    with TemporaryDirectory() as tmp:
+        downloaded=Path(tmp)
+        (downloaded/"registry.json").write_bytes((bundle/"registry.json").read_bytes())
+        out=downloaded/"release"
+        out.mkdir()
+        for asset in items:
+            name=asset["name"]
+            expected=(bundle/"release"/name).read_bytes()
+            if (asset["state"]!="uploaded" or asset["size"]!=len(expected)
+                    or asset.get("digest")!="sha256:"+digest(expected)
+                    or asset["browser_download_url"]!=base+name
+                    or asset.get("url")!=f"https://api.github.com/repos/{REPO}/releases/assets/{asset['id']}"):
+                raise ValueError("Historical release asset metadata differs from reviewed bytes")
+            if draft:
+                content=run("gh","api","-H","Accept: application/octet-stream",
+                            f"repos/{REPO}/releases/assets/{asset['id']}")
+            else:
+                content=run("curl","--fail","--location","--silent","--show-error",
+                            "--retry","2","--max-time","60",BASE+name)
+            if content!=expected:
+                raise ValueError("Downloaded historical bytes differ: "+name)
+            (out/name).write_bytes(content)
+            print("draft" if draft else "public",name,digest(content),"verified")
+        return verify(ROOT,downloaded)
+
+
+def main():
+    if (os.environ.get("GITHUB_REPOSITORY")!=REPO or os.environ.get("GITHUB_EVENT_NAME")!="push"
+            or os.environ.get("GITHUB_REF")!="refs/heads/main"):
+        raise ValueError("Publication limited to protected demographics main push")
+    commit=os.environ["GITHUB_SHA"]
+    if run("git","rev-parse","HEAD").decode().strip()!=commit:
+        raise ValueError("Checkout is not the exact checked main SHA")
+    check_core(ROOT/".core",read_pin(ROOT/"core-revision.txt"))
+    if read_pin(ROOT/"core-revision.txt")!=CORE:
+        raise ValueError("Unexpected core pin")
+    bundle=ROOT/"releases"/TAG
+    verify(ROOT,bundle)
+    release=get_release()
+    if release is None:
+        record=json.loads(run("gh","api",f"repos/{REPO}/git/commits/{commit}"))
+        if [p["sha"] for p in record["parents"]]!=[PREVIOUS_MAIN]:
+            raise ValueError("New historical release must follow the prior checked main")
+        tag_absent()
+        # Only this exact protected main checkout can originate a new draft.
+        run("gh","release","create",TAG,*(str(bundle/"release"/name) for name in ASSETS),
+            "--repo",REPO,"--target",commit,"--draft","--latest=false","--title",TITLE,"--notes",NOTES)
+        release=get_release()
+        if release is None:
+            raise ValueError("New draft missing")
+        verify_hosted(release,bundle,draft=True,target=commit)
+        identity=draft_identity(release)
+        latest=get_release()
+        if latest is None or draft_identity(latest)!=identity:
+            raise ValueError("Draft identity changed; stop")
+        verify_hosted(latest,bundle,draft=True,target=commit)
+        tag_absent()
+        run("gh","api","--method","PATCH",f"repos/{REPO}/releases/{release['id']}",
+            "-F","draft=false","-f","make_latest=false")
+        release=get_release()
+        if (release is None or release.get("id")!=identity[0]
+                or tuple(sorted((a["name"],a["id"]) for a in release["assets"]))!=identity[3]
+                or release.get("target_commitish")!=commit):
+            raise ValueError("Published historical identity differs from verified draft")
+    elif release["draft"]:
+        raise ValueError("Existing draft: stop for inspection, never overwrite or automatically publish")
+    target=release["target_commitish"]
+    if not re.fullmatch(r"[0-9a-f]{40}",target):
+        raise ValueError("Expected explicit commit target")
+    result=verify_hosted(release,bundle,draft=False,target=target)
+    tag=json.loads(run("gh","api",f"repos/{REPO}/git/ref/tags/{TAG}"))["object"]
+    if tag.get("type")!="commit" or tag.get("sha")!=target:
+        raise ValueError("Historical tag target differs from explicit release commit")
+    print(f"Immutable historical release verified: {release['html_url']}; {len(result.facts)} facts; tag commit {target}")
+
+
+if __name__=="__main__":
+    main()

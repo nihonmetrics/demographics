@@ -16,7 +16,32 @@ publication completed. Consumers must verify the actual immutable release
 and checksums. Manifest digest:
 `89a4ba80bd3db5cbb3780109971a1a16b2de1e7f3fcd5317390d5b62b79646a4`.
 
-## Attribution
+## Distinct historical cohort
+
+The separately reviewed `population-history-ja-corrected-v1` bundle
+covers exactly 25 national all-age, both-sex October 1 observations
+for 2000–2024, drawn from a single April 14, 2025 published historical
+vintage. Five census benchmarks and ten transition boundaries remain
+explicit. This does not replace or splice the original annual-edition
+v1 release; no automatic comparisons or joins are approved.
+[Version-pinned historical release](https://github.com/nihonmetrics/demographics/releases/tag/population-history-ja-corrected-v1)
+is available only after protected main publication and readback succeed.
+Manifest SHA-256:
+`e4574a805903e5a25989a135787528cf68d3a0c5abd1b3ff7cf246cd02d888fc`.
+Only EN/JA reviewed display payloads; ZH/KO remain draft.
+Earlier 1920–1999 and 2025+ are not included and require separate #16 review.
+
+Source: Statistics Bureau of Japan,
+[Population Estimates as of October 1, 2024, Summary, Table 2, printed p.2](https://www.stat.go.jp/data/jinsui/2024np/pdf/2024gaiyou.pdf#page=2),
+published April 14, 2025. [Statistics Bureau reuse policy](https://www.stat.go.jp/info/riyou.html).
+Processed by NihonMetrics: selected factual population cells; converted
+integer thousand persons to persons, preserving precision of 1,000
+persons; no added precision, inference, interpolation, or other columns.
+Exact attribution, source edition, snapshot hashes, methodology and
+comparison policy are in manifest.json. [Owner C and EN/JA D attestation](https://github.com/nihonmetrics/nihonmetrics/issues/16#issuecomment-8275856089).
+No raw PDF, terms snapshots, other years or source-wide license clearance.
+
+## Attribution — original annual-edition v1
 
 Source: Statistics Bureau of Japan, Population Estimates, Table 1,
 e-Stat original annual [2021](https://www.e-stat.go.jp/stat-search/files?stat_infid=000032191042),
@@ -62,12 +87,25 @@ access, paid infrastructure, source acquisition, private terms or
 workbooks. If publication fails, stop and inspect; do not force-push,
 delete, or clobber.
 
+For the new historical profile the required read-only CI checks both
+bundles with the exact shared core revision. On protected main only,
+after mandatory data-checks and original immutable v1 verification,
+a separate historical job creates a new draft for the exact checked
+commit. It verifies identity, source attribution, expected four files,
+hashes and downloaded bytes using the draft asset IDs (with GitHub's
+temporary untagged URLs), repeats validation immediately before publication,
+then independently downloads all four public versioned assets and checks
+native immutability and the exact tag target. Existing drafts stop for
+inspection; published releases are only verified, never rewritten.
+It does not use the prior v1 recovery mechanism for the new version.
+
 Local Python 3.12 (requires the pinned public core checkout):
 ```sh
 git clone https://github.com/nihonmetrics/nihonmetrics.git .core
 git -C .core checkout --detach "$(cat core-revision.txt)"
 python3 -m pip install -r .core/requirements.txt
 python3 check_release.py --core .core
+python3 check_historical_release.py --core .core
 PYTHONPATH=.core python3 -m unittest discover -s tests
 ```
 
