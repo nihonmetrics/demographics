@@ -29,9 +29,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 check_bootstrap.py --core .core
-      - run: python3 -m unittest discover -s tests
       - run: python3 -m pip install -r .core/requirements.txt
+      - run: python3 check_release.py --core .core
+      - run: PYTHONPATH=.core python3 -m unittest discover -s tests
       - name: Shared core regression
         working-directory: .core
         run: python3 -m unittest discover -s tests
@@ -43,3 +43,41 @@ jobs:
           python3 -m tests.semantic_fixture
           python3 -m tests.observations_fixture
           python3 -m tests.comparability_fixture
+
+  publish-exact-v1:
+    # Release job is separate from mandatory read-only data-checks.
+    # No PR execution, no branch changes, no credentials or external paid service.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: data-checks
+    permissions:
+      contents: write
+    concurrency:
+      group: demographics-population-totals-v1
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read immutable shared core pin
+        id: pin
+        shell: bash
+        run: |
+          sha="$(cat core-revision.txt)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: nihonmetrics/nihonmetrics
+          ref: ${{ steps.pin.outputs.sha }}
+          path: .core
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r .core/requirements.txt
+      - name: Verify, publish and independently redownload exact immutable release
+        run: PYTHONPATH=.core python3 publish_release.py
+        env:
+          GH_TOKEN: ${{ github.token }}

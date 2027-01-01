@@ -11,12 +11,14 @@ class BootstrapTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / "index.json"
-        self.index = check_index(ROOT / "release-index.json")
+        self.write({"contract": "bootstrap-1.0.0", "domain": "demographics",
+                    "publication_enabled": False, "releases": []})
+        self.index = check_index(self.path)
 
     def write(self, obj):
         self.path.write_text(json.dumps(obj), encoding="utf-8")
 
-    def test_committed_index_is_empty_and_disabled(self):
+    def test_legacy_bootstrap_index_is_empty_and_disabled(self):
         self.assertIs(self.index["publication_enabled"], False)
         self.assertEqual(self.index["releases"], [])
 
