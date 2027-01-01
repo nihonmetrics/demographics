@@ -2,7 +2,8 @@
 
 The repository's native release immutability setting MUST be enabled and
 verified by the owner before this workflow runs. Never replace assets/tags.
-A failed draft remains unpublished for investigation; never delete/retry it.
+Recover only the exact inspected draft from the original protected-main run;
+never create, replace or delete release assets in this recovery.
 """
 import json
 import os
@@ -13,6 +14,19 @@ from tempfile import TemporaryDirectory
 from check_release import ROOT, TAG, ASSETS, BASE, CORE, digest, verify, check_core, read_pin
 
 REPO = "nihonmetrics/demographics"
+TITLE = "Population totals — 2021–2024 (v1)"
+# PR #2 main data-checks passed in run 53064465575. Its publication job
+# stopped before publication because draft asset URLs use the untagged id.
+# Exact inspected GitHub draft identity, original target and asset ids:
+RECOVERY_ID = 505986089
+RECOVERY_TARGET = "f36ee77f3bed8fa0ef975d6edcc0096b8be95598"
+RECOVERY_SLUG = "untagged-cbe239aaa4077a2c60a6"
+RECOVERY_ASSET_IDS = {
+    "facts.csv.gz": 981029165, "facts.json": 981029170,
+    "facts.parquet": 981029169, "manifest.json": 981029167,
+}
+RELEASE_WEB = f"https://github.com/{REPO}/releases/"
+DRAFT_BASE = RELEASE_WEB + "download/" + RECOVERY_SLUG + "/"
 NOTES = (
     "Official Population Estimates: national all-age, both-sex October 1 totals, "
     "2021–2024 selected original annual editions only. Source: Statistics Bureau "
@@ -44,9 +58,25 @@ def get_release():
     return matches[0] if matches else None
 
 
+def check_recovery_identity(release):
+    """Only the exact inspected unpublished draft may be recovered."""
+    if (release.get("id") != RECOVERY_ID
+            or release.get("target_commitish") != RECOVERY_TARGET
+            or release.get("html_url") != RELEASE_WEB + "tag/" + RECOVERY_SLUG
+            or release.get("draft") is not True
+            or release.get("immutable") is not False
+            or release.get("prerelease") is not False
+            or release.get("published_at") is not None
+            or release.get("name") != TITLE or release.get("body") != NOTES
+            or {a["name"]: a["id"] for a in release["assets"]} != RECOVERY_ASSET_IDS):
+        raise ValueError("Unexpected draft identity, target, attribution or assets")
+
+
 def verify_hosted(release, bundle, *, draft):
     if release["tag_name"] != TAG or release["draft"] != draft:
         raise ValueError("Unexpected release state")
+    if draft:
+        check_recovery_identity(release)
     if not draft and (release.get("immutable") is not True or release.get("prerelease") is not False):
         raise ValueError("Published release is not immutable or is marked prerelease")
     items = release["assets"]
@@ -62,7 +92,8 @@ def verify_hosted(release, bundle, *, draft):
             expected = (bundle/"release"/name).read_bytes()
             if (asset["state"] != "uploaded" or asset["size"] != len(expected)
                     or asset.get("digest") != "sha256:"+digest(expected)
-                    or asset["browser_download_url"] != BASE+name):
+                    or asset["browser_download_url"] != (DRAFT_BASE if draft else BASE)+name
+                    or asset.get("url") != f"https://api.github.com/repos/{REPO}/releases/assets/{asset['id']}"):
                 raise ValueError("Release asset metadata differs from reviewed bytes")
             if draft:
                 content = run("gh","api","-H","Accept: application/octet-stream",
@@ -73,7 +104,7 @@ def verify_hosted(release, bundle, *, draft):
             if content != expected:
                 raise ValueError("Downloaded asset differs from reviewed bytes: "+name)
             (out/name).write_bytes(content)
-            print(name, digest(content), "verified")
+            print("draft" if draft else "public", name, digest(content), "verified")
         result = verify(ROOT, downloaded)
         return result
 
@@ -93,23 +124,33 @@ def main():
     verify(ROOT, bundle)
     release = get_release()
     if release is None:
+        raise ValueError("Inspected draft is missing; never recreate assets")
+    if release["draft"]:
+        check_recovery_identity(release)
+        # Only the immediate successor of the original checked main may
+        # perform recovery; unrelated future pushes cannot auto-publish it.
+        commit_record = json.loads(run("gh","api",f"repos/{REPO}/git/commits/{commit}"))
+        if [p["sha"] for p in commit_record["parents"]] != [RECOVERY_TARGET]:
+            raise ValueError("Recovery must immediately follow the original checked main")
         refs = api_list(f"repos/{REPO}/git/matching-refs/tags/{TAG}")
         if any(x["ref"] == "refs/tags/"+TAG for x in refs):
-            raise ValueError("Version tag already exists without matching release")
-        # Explicit target from successful exact protected-main checks; draft first.
-        run("gh","release","create",TAG,*(str(bundle/"release"/name) for name in ASSETS),
-            "--repo",REPO,"--target",commit,"--draft","--latest=false",
-            "--title","Population totals — 2021–2024 (v1)","--notes",NOTES)
-        release = get_release()
-        if release is None or release["target_commitish"] != commit:
-            raise ValueError("Draft missing or target commit mismatch")
+            raise ValueError("Version tag exists before draft publication")
         verify_hosted(release,bundle,draft=True)
-        run("gh","release","edit",TAG,"--repo",REPO,"--draft=false","--latest=false")
+        latest = get_release()
+        if latest is None:
+            raise ValueError("Draft disappeared during verification")
+        # No upload/replacement: recheck exact identity, metadata and bytes
+        # immediately before publishing by the inspected REST release id.
+        verify_hosted(latest,bundle,draft=True)
+        run("gh","api","--method","PATCH",f"repos/{REPO}/releases/{RECOVERY_ID}",
+            "-F","draft=false","-f","make_latest=false")
         release = get_release()
-    elif release["draft"]:
-        raise ValueError("Existing draft: inspect; never overwrite or automatically publish")
     if release is None:
         raise ValueError("Published release missing")
+    if (release.get("id") != RECOVERY_ID or release.get("target_commitish") != RECOVERY_TARGET
+            or release.get("name") != TITLE or release.get("body") != NOTES
+            or {a["name"]: a["id"] for a in release["assets"]} != RECOVERY_ASSET_IDS):
+        raise ValueError("Published release differs from inspected draft")
     result = verify_hosted(release,bundle,draft=False)
     # A repeat run may verify an already immutable release, but never change it.
     tag_ref = json.loads(run("gh","api",f"repos/{REPO}/git/ref/tags/{TAG}"))

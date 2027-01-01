@@ -47,14 +47,20 @@ The index migrated from bootstrap-only to the admitted domain profile;
 the old bootstrap reader and its negative fixture tests are retained.
 A separate job runs **only on the actual protected main push** after its
 data-checks passes, using the ephemeral repository-scoped Actions token
-for release publication only. It revalidates the candidate; creates a
-draft at the checked commit, verifies the downloaded draft assets, then
-publishes and checks native immutability, the exact tag, asset inventory
-and SHA-256, and redownloads/validates the public bytes. A preexisting
-draft/conflict fails closed; a published version is verified, never
-rewritten. No other account access, paid infrastructure, source
-acquisition, private terms or workbooks. If publication fails, stop
-and inspect; do not force-push, delete, or clobber.
+for release publication only. The original protected-main run
+(53064465575) created draft 505986089 with exactly the approved assets but
+stopped before publishing because GitHub uses temporary untagged draft
+URLs. Recovery is restricted to that inspected draft, its original
+checked commit, exact asset IDs and attribution, and the immediate
+protected-main successor. The job revalidates and redownloads its bytes
+by asset ID before publishing it without any upload or replacement. The
+final immutable release must have exact versioned public URLs, native
+immutability, tag, asset inventory, SHA-256 and actual redownloaded
+three-format parity. Other drafts, conflicts or mismatches fail closed;
+a published version is verified, never rewritten. No other account
+access, paid infrastructure, source acquisition, private terms or
+workbooks. If publication fails, stop and inspect; do not force-push,
+delete, or clobber.
 
 Local Python 3.12 (requires the pinned public core checkout):
 ```sh
