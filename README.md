@@ -1,43 +1,71 @@
 # NihonMetrics — demographics
 
-Independent public-interest project; not an official government service.
-This domain will hold independently versioned, approved aggregate demographic
-releases. **Bootstrap only: zero approved or published datasets.**
+Independent public-interest project, not an official government service.
 
-Scope is tracked by [core issue #16](https://github.com/nihonmetrics/nihonmetrics/issues/16).
-The first candidate is national October 1 Population Estimates, with every
-verifiably available historical period at source grain. Exact source files,
-rights, geographic and population definitions, revisions, overlap and gaps,
-mapping and release artifacts remain to be audited. No data are acquired by CI.
+The initial release profile covers the four exact annual national
+all-age, both-sex October 1 Population Estimates observations for
+2021–2024. No other historical years or 2025 are part of this version.
+The historical scope remains open at [core #16](https://github.com/nihonmetrics/nihonmetrics/issues/16).
+Release integrity is tracked at [core #13](https://github.com/nihonmetrics/nihonmetrics/issues/13).
 
-## Reproducible checks
+**Exact version:** `population-totals-v1`, data version 1.
+The [version-pinned release](https://github.com/nihonmetrics/demographics/releases/tag/population-totals-v1)
+is available only after the protected main release job succeeds.
+The index identifies admitted candidate bytes, not a claim that GitHub
+publication completed. Consumers must verify the actual immutable release
+and checksums. Manifest digest:
+`89a4ba80bd3db5cbb3780109971a1a16b2de1e7f3fcd5317390d5b62b79646a4`.
 
-The mandatory GitHub Actions job is `data-checks` for PRs and pushes to
-`main`. It checks the disabled release index, runs domain bootstrap tests,
-checks out the public [shared core](https://github.com/nihonmetrics/nihonmetrics)
-at the full immutable commit in `core-revision.txt`, checks its exact
-clean Git revision, and runs its regression and synthetic fixture gates.
-No secret, write token, API key, paid service or live data fetch is needed.
+## Attribution
 
-Local Python 3.12, from the repository root:
+Source: Statistics Bureau of Japan, Population Estimates, Table 1,
+e-Stat original annual [2021](https://www.e-stat.go.jp/stat-search/files?stat_infid=000032191042),
+[2022](https://www.e-stat.go.jp/stat-search/files?stat_infid=000040045487),
+[2023](https://www.e-stat.go.jp/stat-search/files?stat_infid=000040166025),
+[2024](https://www.e-stat.go.jp/stat-search/files?stat_infid=000040268910)
+editions. Processed by NihonMetrics: selected factual numeric cells
+scaled from thousand persons to persons with original 1,000-person
+precision, no new rounding or inference. Exact terms, attribution,
+selected locators, revisions and provenance are in the pinned manifest.
+[e-Stat terms](https://www.e-stat.go.jp/en/terms-of-use);
+[Statistics Bureau policy](https://www.stat.go.jp/info/riyou.html).
+Original software only is [Apache-2.0](LICENSE). See [NOTICE](NOTICE).
 
+## Reproducible checks and release boundary
+
+GitHub's repository-level **Enable release immutability** must be enabled
+and independently verified before this release PR is merged. This native
+setting locks the tag and assets after publication. Do not replace tags,
+assets or draft files, bypass branch protection, or change permissions.
+
+The mandatory `data-checks` job remains read-only for PR and main push.
+It pins the exact clean shared core revision, calls the real public gate
+(current rights, exact quality and EN/JA review, semantics, hashes and
+three-format byte parity) and runs domain and shared core tests. Candidate
+bytes are the exact reviewed four-file small bundle, not raw sources.
+The index migrated from bootstrap-only to the admitted domain profile;
+the old bootstrap reader and its negative fixture tests are retained.
+A separate job runs **only on the actual protected main push** after its
+data-checks passes, using the ephemeral repository-scoped Actions token
+for release publication only. It revalidates the candidate; creates a
+draft at the checked commit, verifies the downloaded draft assets, then
+publishes and checks native immutability, the exact tag, asset inventory
+and SHA-256, and redownloads/validates the public bytes. A preexisting
+draft/conflict fails closed; a published version is verified, never
+rewritten. No other account access, paid infrastructure, source
+acquisition, private terms or workbooks. If publication fails, stop
+and inspect; do not force-push, delete, or clobber.
+
+Local Python 3.12 (requires the pinned public core checkout):
 ```sh
-python3 check_bootstrap.py
-python3 -m unittest discover -s tests
 git clone https://github.com/nihonmetrics/nihonmetrics.git .core
 git -C .core checkout --detach "$(cat core-revision.txt)"
-python3 check_bootstrap.py --core .core
 python3 -m pip install -r .core/requirements.txt
-(cd .core && python3 -m unittest discover -s tests)
+python3 check_release.py --core .core
+PYTHONPATH=.core python3 -m unittest discover -s tests
 ```
 
-Run the shared synthetic CLI fixtures listed in the CI workflow from
-`.core`. Keep the core pin fixed; update only via reviewed PR.
-Do not place source snapshots or output artifacts in Git until exact rights
-and quality are cleared. The bootstrap index is deliberately not a domain
-release manifest. Real and multi-source releases require an explicit reviewed
-extension of the shared synthetic-only contracts and human rights review;
-neither a successful bootstrap nor a source URL grants publication approval.
-
-Original software is [Apache-2.0](LICENSE). Data are governed by their
-source-specific rights, exceptions and attribution; see [NOTICE](NOTICE).
+The website integration is separate (#12): use the exact registry and
+public manifest digest, display only validated EN/JA labels, render
+chart and table from facts.json, with CSV.gz and Parquet from the same
+immutable release. Never treat draft ZH/KO as reviewed or fetch latest.
