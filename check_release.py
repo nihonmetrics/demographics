@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 TAG = "population-totals-v1"
 DATASET = "demographics.estimates.total"
 VERSION = "1"
-CORE = "11f747b4ab8013830a67536be84b841ae2150b25"
+CORE = "70b6fd277c7f416887f2a1929b829a00c7e13983"
 BASE = "https://github.com/nihonmetrics/demographics/releases/download/" + TAG + "/"
 REGISTRY_SHA = "4c49c8855c4f35fdde122e7fdcc76360a5e5362d9aa47e0ba7a40881dba2ed3f"
 MANIFEST_SHA = "89a4ba80bd3db5cbb3780109971a1a16b2de1e7f3fcd5317390d5b62b79646a4"
@@ -24,10 +24,19 @@ HISTORY_RECORD = dict(
 )
 
 
+CENSUSBASE_TAG = "population-censusbase-2025-v1"
+CENSUSBASE_RECORD = dict(
+    contract="public-censusbase2025-aggregate-1.0.0",
+    dataset_id="demographics.estimates.censusbase2025", version="1",
+    base_uri="https://github.com/nihonmetrics/demographics/releases/download/"+CENSUSBASE_TAG+"/",
+    manifest_sha256="09fbcc2b910d956f4b6a86561017453dbdb510aad2ab9f401a8308181e1ac055",
+)
+
+
 def expected_index():
     return dict(contract="domain-publication-1.0.0", domain="demographics", releases=[
         dict(contract="public-aggregate-1.0.0",dataset_id=DATASET,version=VERSION,
-             base_uri=BASE,manifest_sha256=MANIFEST_SHA), HISTORY_RECORD])
+             base_uri=BASE,manifest_sha256=MANIFEST_SHA), HISTORY_RECORD, CENSUSBASE_RECORD])
 
 
 def digest(blob):

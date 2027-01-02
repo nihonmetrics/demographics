@@ -113,3 +113,27 @@ The website integration is separate (#12): use the exact registry and
 public manifest digest, display only validated EN/JA labels, render
 chart and table from facts.json, with CSV.gz and Parquet from the same
 immutable release. Never treat draft ZH/KO as reviewed or fetch latest.
+
+## Separate 2025 Census-base release
+
+The exact annual October 1, 2025 Table 1 point (e-Stat 000040526742,
+released November 20, 2026) is a distinct edition at
+[population-censusbase-2025-v1](https://github.com/nihonmetrics/demographics/releases/tag/population-censusbase-2025-v1).
+Original source precision is 1,000 persons; it is not an exact Census
+enumeration or a 2020-base monthly/provisional estimate. No cross-edition
+joins or comparisons; single-point presentation only. The December 2026
+intercensal correction announcement is a notice, not a released revision.
+The exact manifest defines attribution, provenance, rights and EN/JA
+reviewed display targets with ZH/KO fallback notice.
+
+The domain verifies all three distinct bundles against the exact core
+revision and the unchanged source/review gates. After protected main
+data-checks and verification of the previous immutable releases, the new
+job verifies the new draft twice by actual asset bytes, publishes the
+exact version, and independently redownloads and revalidates all four
+public assets plus immutable release/tag identity. Existing drafts stop;
+published versions are never replaced. The website is intentionally
+unchanged pending independent verification.
+
+Local additional check:
+`python3 check_censusbase2025_release.py --core .core`.
