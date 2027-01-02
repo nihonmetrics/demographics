@@ -137,3 +137,31 @@ unchanged pending independent verification.
 
 Local additional check:
 `python3 check_censusbase2025_release.py --core .core`.
+
+
+## Separate 1872–1919 pre-census edition
+
+[population-precensus-1872-v1](https://github.com/nihonmetrics/demographics/releases/tag/population-precensus-1872-v1)
+is the exact separately admitted 48-cell Japanese-national population
+estimate series for historical Japan proper (territorial equivalence has
+not been established). It is **not** a modern all-person population series.
+Source: Statistics Bureau of Japan, Japan Statistical Yearbook 2027, 76th
+edition, [Table 2-1A workbook](https://www.stat.go.jp/data/nenkan/76nenkan/zuhyou/y760201a00.xlsx),
+November 20, 2026; [source-specific reuse policy](https://www.stat.go.jp/info/riyou.html).
+Processed by NihonMetrics: 48 selected cells C13:C37, C54:C76, scaled
+from thousand persons to persons with original precision retained.
+1872 lunar January-end corresponds to March 8; solar January 1 from
+1873; explicit 1899 reconstruction-method boundary. 1920 Jan 1 and sex
+cells were QA diagnostics only. No cross-series/edition or automatic
+comparison, joins, interpolation, or derived growth. EN/JA review only;
+ZH/KO fall back honestly. Manifest SHA-256:
+`4e3eedbe572e79a36562380f56df69922ef11034a5e09a2a2f75fe0ae5fe6d30`.
+[Owner C/D transcription](https://github.com/nihonmetrics/nihonmetrics/issues/16#issuecomment-8301418903).
+
+The fourth edition is public only when the protected main publication job
+verifies two actual draft readbacks, publishes, verifies native release
+immutability and exact tag, and redownloads all four versioned assets
+against the shared admission gate. The previous three editions are preserved
+and rechecked. No automatic draft recovery or mutation. Local:
+`python3 check_precensus1872_release.py --core .core`. Website integration is
+separate; 1920–1971 and 1972–1999 remain distinct held scopes.
